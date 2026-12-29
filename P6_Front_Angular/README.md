@@ -68,6 +68,8 @@ docker compose up -d
 
 The application is then available at `http://localhost`. Stop the container with `docker compose down`.
 
+The GitHub Actions workflow builds, checks, and publishes the frontend image to `ghcr.io/<owner>/<repository>/frontend` on branch pushes, tagged `<branch>-<commit-sha>`.
+
 ### Publishing to GitLab Registry
 
 To publish the application to a GitLab registry, follow these steps:

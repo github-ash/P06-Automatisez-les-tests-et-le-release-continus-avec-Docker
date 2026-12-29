@@ -53,6 +53,8 @@ docker compose up -d
 
 The API is available at `http://localhost:8080`. PostgreSQL starts first and its data is persisted in the `postgres_data` volume. Use `docker compose down` to stop the services without deleting the database volume.
 
+The GitHub Actions workflow builds, checks, and publishes the backend image to `ghcr.io/<owner>/<repository>/backend` on branch pushes, tagged `<branch>-<commit-sha>`.
+
 ## Configuration
 
 You can configure the application with these environment variables
