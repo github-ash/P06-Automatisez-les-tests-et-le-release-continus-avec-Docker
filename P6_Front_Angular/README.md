@@ -42,6 +42,8 @@ npm test
 
 Our test suite covers critical components, ensuring stability and reliability.
 
+To run both applications' tests and collect JUnit reports, run `python run-tests.py` from the repository root. Install dependencies with `npm ci` first; Chrome, Chromium, or Microsoft Edge is also required for Karma.
+
 ### Packaging
 
 To package the application for distribution, run:

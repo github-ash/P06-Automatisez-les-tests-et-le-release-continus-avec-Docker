@@ -71,6 +71,8 @@ We take testing seriously! To verify the correctness of our application, run the
 
 During execution junit reports are generated in the `build/test-results/test` folder.
 
+To run both applications' tests and collect JUnit reports in `test-results/`, run `python run-tests.py` from the repository root.
+
 ## Packaging
 
 When you’re ready to package the application for deployment, create a deployable WAR file:
