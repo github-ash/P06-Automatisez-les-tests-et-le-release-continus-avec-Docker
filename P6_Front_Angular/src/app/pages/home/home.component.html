@@ -1,6 +1,22 @@
 <h2>Olympic games app</h2>
 <hr />
 
+<!-- Indique si l'API d'ateliers répond réellement au navigateur. -->
+<section aria-label="Connexion à l'API d'ateliers">
+  <h3>Connexion à l'API d'ateliers</h3>
+  <p role="status" aria-live="polite">
+    @switch (backendStatus()) {
+      @case ('checking') { Vérification de la connexion... }
+      @case ('connected') { API connectée : réponse UP reçue. }
+      @case ('unavailable') { API indisponible ou réponse inattendue. }
+    }
+  </p>
+  <!-- Permet de retester sans recharger les données olympiques. -->
+  <button type="button" (click)="checkBackend()" [disabled]="backendStatus() === 'checking'">
+    Vérifier la connexion
+  </button>
+</section>
+
 <p>{{ olympics().length }} data loaded</p>
 
 <div>

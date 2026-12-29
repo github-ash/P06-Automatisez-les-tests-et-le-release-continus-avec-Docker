@@ -68,6 +68,8 @@ docker compose up -d
 
 The application is then available at `http://localhost`. Stop the container with `docker compose down`.
 
+The home page can also check whether the separate Workshop Organizer API is responding at `http://localhost:8080/`. This local connection is described in the [global README](../README.md#tester-la-liaison-entre-les-applications); the Olympic data still comes from local mock data.
+
 The GitHub Actions workflow builds, checks, and publishes the frontend image to `ghcr.io/<owner>/<repository>/frontend` on branch pushes, tagged `<branch>-<commit-sha>`.
 
 ### Publishing to GitLab Registry

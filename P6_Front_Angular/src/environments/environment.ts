@@ -3,7 +3,9 @@
 // The list of file replacements can be found in `angular.json`.
 
 export const environment = {
-  production: false
+  production: false,
+  // Adresse de l'API d'ateliers accessible depuis le navigateur local.
+  workshopStatusUrl: 'http://localhost:8080/'
 };
 
 /*
