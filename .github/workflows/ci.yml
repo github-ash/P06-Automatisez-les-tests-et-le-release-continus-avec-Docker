@@ -1,164 +1,389 @@
+# Nom affiché dans l'onglet Actions de GitHub.
 name: CI
 
+# Événements qui déclenchent le workflow.
 on:
+  # Lance le workflow lors d'un push.
   push:
+  # Lance les tests lors d'une pull request.
   pull_request:
+  # Autorise le lancement manuel depuis GitHub.
   workflow_dispatch:
 
+# Définit les permissions par défaut du jeton GitHub.
 permissions:
+  # Autorise uniquement la lecture du contenu du dépôt.
   contents: read
 
+# Variables communes à tous les jobs.
 env:
+  # Adresse du registre des images Docker.
   REGISTRY: ghcr.io
 
+# Liste des jobs du workflow.
 jobs:
+  # Job chargé d'exécuter les tests des deux applications.
   test:
+    # Nom lisible du job dans GitHub Actions.
     name: Test both applications
+    # Utilise une machine virtuelle Ubuntu fournie par GitHub.
     runs-on: ubuntu-latest
+    # Exécute les étapes suivantes dans l'ordre.
     steps:
+      # Récupère le code du dépôt sur le runner.
       - name: Check out repository
+        # Action officielle de clonage du dépôt.
         uses: actions/checkout@v7
 
+      # Prépare l'environnement JavaScript du frontend.
       - name: Set up Node.js
+        # Action officielle d'installation de Node.js.
         uses: actions/setup-node@v7
+        # Paramètres de l'action Node.js.
         with:
+          # Version de Node.js utilisée dans la CI.
           node-version: 24
+          # Active le cache des téléchargements npm.
           cache: npm
+          # Utilise le fichier de verrouillage pour identifier le cache.
           cache-dependency-path: P6_Front_Angular/package-lock.json
 
+      # Prépare le JDK nécessaire aux tests Gradle.
       - name: Set up Java
+        # Action officielle d'installation de Java.
         uses: actions/setup-java@v6
+        # Paramètres de l'action Java.
         with:
+          # Sélectionne la distribution Eclipse Temurin.
           distribution: temurin
+          # Sélectionne le JDK 21.
           java-version: "21"
+          # Active le cache des dépendances Gradle.
           cache: gradle
+          # La première ligne couvre les fichiers Gradle du backend.
+          # La seconde couvre la configuration du Gradle Wrapper.
+          # Ces deux chemins servent à identifier le cache Gradle.
           cache-dependency-path: |
             P6_Back_Java/**/*.gradle*
             P6_Back_Java/gradle/wrapper/gradle-wrapper.properties
 
+      # Prépare Python pour le script de tests unifié.
       - name: Set up Python
+        # Action officielle d'installation de Python.
         uses: actions/setup-python@v7
+        # Paramètres de l'action Python.
         with:
+          # Utilise une version disponible de Python 3.
           python-version: "3.x"
 
+      # Vérifie la synchronisation des versions de release.
+      - name: Test release version synchronization
+        # Exécute les tests Python avec npm déjà disponible.
+        run: python -m unittest discover -s .github/tests -p "test_*.py" -v
+
+      # Installe les dépendances Angular à partir du fichier de verrouillage.
       - name: Install Angular dependencies
+        # Utilise une installation reproductible adaptée à la CI.
         run: npm ci
+        # Exécute npm dans le dossier du frontend.
         working-directory: P6_Front_Angular
 
+      # Lance les tests Angular et Java avec le script commun.
       - name: Run both test suites
+        # Le script collecte les rapports et signale les échecs.
         run: python run-tests.py
 
+      # Affiche les résultats JUnit dans le résumé du job.
       - name: Publish JUnit test report
+        # Tente la publication même après un échec, sauf annulation.
         if: ${{ !cancelled() }}
+        # Action qui interprète les rapports JUnit.
         uses: dorny/test-reporter@v3
+        # Paramètres du rapport affiché.
         with:
+          # Titre du rapport.
           name: Application test results
+          # Recherche les fichiers XML des deux applications.
           path: test-results/**/*.xml
+          # Indique le format JUnit au rapporteur.
           reporter: java-junit
+          # Écrit le rapport dans le résumé GitHub Actions.
           use-actions-summary: true
+          # Ne provoque pas un nouvel échec si aucun rapport n'existe.
           fail-on-empty: false
 
+      # Conserve les fichiers JUnit comme artefact téléchargeable.
       - name: Upload JUnit reports
+        # Tente l'envoi même si une étape précédente échoue.
         if: always()
+        # Action officielle de publication d'artefacts.
         uses: actions/upload-artifact@v7
+        # Paramètres de l'artefact.
         with:
+          # Nom de l'artefact dans GitHub Actions.
           name: junit-test-results
+          # Fichiers XML à inclure dans l'artefact.
           path: test-results/**/*.xml
+          # Émet un avertissement si aucun fichier n'est trouvé.
           if-no-files-found: warn
 
+  # Job de construction, de vérification et de publication des images.
   build:
+    # Affiche le nom de l'application traitée par la matrice.
     name: Build and publish ${{ matrix.application }}
+    # Attend la réussite du job de test.
     needs: test
+    # Ne publie pas les images des pull requests ni des tags Git.
     if: github.event_name != 'pull_request' && github.ref_type == 'branch'
+    # Utilise une machine virtuelle Ubuntu pour chaque image.
     runs-on: ubuntu-latest
+    # Définit les permissions nécessaires à ce job.
     permissions:
+      # Autorise la lecture du dépôt.
       contents: read
+      # Autorise la publication des images dans GHCR.
       packages: write
+    # Configure l'exécution du job pour les deux applications.
     strategy:
+      # Laisse l'autre construction continuer si une image échoue.
       fail-fast: false
+      # Définit les valeurs transmises aux exécutions parallèles.
       matrix:
+        # Liste les applications et leurs contextes Docker.
         include:
+          # Première exécution : image du frontend.
           - application: frontend
+            # Répertoire contenant son Dockerfile.
             context: P6_Front_Angular
+          # Seconde exécution : image du backend.
           - application: backend
+            # Répertoire contenant son Dockerfile.
             context: P6_Back_Java
+    # Exécute les étapes de construction et de publication.
     steps:
+      # Récupère le code du dépôt.
       - name: Check out repository
+        # Utilise l'action officielle de clonage.
         uses: actions/checkout@v7
 
+      # Calcule le nom et le tag de l'image Docker.
       - name: Prepare image tag
+        # Permet aux étapes suivantes de lire le résultat.
         id: image
+        # Transmet les valeurs GitHub au script sans les insérer dans le shell.
         env:
+          # Nom du propriétaire et du dépôt.
           REPOSITORY: ${{ github.repository }}
+          # Nom de la branche courante.
           BRANCH: ${{ github.ref_name }}
+          # Application frontend ou backend de la matrice.
           APPLICATION: ${{ matrix.application }}
+          # SHA complet du commit en cours.
           COMMIT_SHA: ${{ github.sha }}
+        # Début du script shell qui prépare la référence de l'image.
         run: |
+          # Met le nom du dépôt en minuscules pour respecter les règles Docker.
           repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          # Normalise le nom de branche et limite sa longueur pour le tag.
           branch=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g; s/^[^a-z0-9_]*//; s/[-.]*$//' | cut -c1-48)
+          # Remplace un nom vide après normalisation par une valeur valide.
           if [ -z "$branch" ]; then branch=branch; fi
+          # Expose la référence complète aux étapes suivantes.
           echo "ref=${REGISTRY}/${repository}/${APPLICATION}:${branch}-${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
 
+      # Prépare le constructeur Docker Buildx.
       - name: Set up Docker Buildx
+        # Installe et configure Buildx sur le runner.
         uses: docker/setup-buildx-action@v4
 
+      # Construit l'image de l'application courante.
       - name: Build Docker image
+        # Utilise l'action Docker de construction d'image.
         uses: docker/build-push-action@v7
+        # Paramètres de construction.
         with:
+          # Pointe vers le dossier du frontend ou du backend.
           context: ${{ matrix.context }}
+          # Applique le tag composé de la branche et du SHA.
           tags: ${{ steps.image.outputs.ref }}
+          # Charge l'image localement pour la vérifier avant publication.
           load: true
+          # Restaure le cache propre à l'application si disponible.
           cache-from: type=gha,scope=${{ matrix.application }}
+          # Sauvegarde le cache de construction pour les prochains runs.
           cache-to: type=gha,mode=max,scope=${{ matrix.application }}
 
+      # Vérifie que le frontend répond et gère les routes Angular.
       - name: Verify frontend image
+        # N'exécute cette vérification que pour le frontend.
         if: matrix.application == 'frontend'
+        # Prépare la référence d'image pour le shell.
         env:
+          # Image construite à tester.
           IMAGE: ${{ steps.image.outputs.ref }}
+        # Début du script de vérification du frontend.
         run: |
+          # Arrête le script en cas d'erreur ou de variable absente.
           set -eu
+          # Supprime le conteneur temporaire à la fin de l'étape.
           trap 'docker rm -f ci-frontend >/dev/null 2>&1 || true' EXIT
+          # Lance l'image Nginx sur un port local du runner.
           docker run -d --name ci-frontend -p 127.0.0.1:18080:80 "$IMAGE"
+          # Attend une réponse HTTP et enregistre la page d'accueil.
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:18080/ -o /tmp/frontend-index.html
+          # Vérifie la présence de l'élément racine Angular.
           grep -q '<app-root' /tmp/frontend-index.html
+          # Demande une route Angular directement à Nginx.
           curl --fail --silent --show-error http://127.0.0.1:18080/ci-route -o /tmp/frontend-route.html
+          # Vérifie que cette route renvoie la page de l'application.
           cmp /tmp/frontend-index.html /tmp/frontend-route.html
 
+      # Vérifie le backend avec une base PostgreSQL temporaire.
       - name: Verify backend image with PostgreSQL
+        # N'exécute cette vérification que pour le backend.
         if: matrix.application == 'backend'
+        # Prépare la référence d'image pour le shell.
         env:
+          # Image construite à tester.
           IMAGE: ${{ steps.image.outputs.ref }}
+        # Début du script de vérification du backend.
         run: |
+          # Arrête le script en cas d'erreur ou de variable absente.
           set -eu
+          # Nettoie les conteneurs et le réseau temporaires à la fin.
           trap 'docker rm -f ci-backend ci-postgres >/dev/null 2>&1 || true; docker network rm ci-backend-network >/dev/null 2>&1 || true' EXIT
+          # Génère un mot de passe temporaire sans l'afficher dans les logs.
           export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          # Transmet le même mot de passe à l'application Spring.
           export SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
+          # Crée un réseau isolé pour les deux conteneurs de test.
           docker network create ci-backend-network
+          # Lance PostgreSQL sur le réseau de test.
+          # La ligne suivante définit son utilisateur, sa base et son mot de passe.
           docker run -d --name ci-postgres --network ci-backend-network \
             -e POSTGRES_USER=workshops_user -e POSTGRES_DB=workshopsdb -e POSTGRES_PASSWORD postgres:13
+          # Initialise l'indicateur de disponibilité de PostgreSQL.
           ready=false
+          # Réessaie jusqu'à 30 fois la vérification de disponibilité.
           for attempt in $(seq 1 30); do
+            # Vérifie que PostgreSQL accepte les connexions TCP.
             if docker exec ci-postgres pg_isready -h 127.0.0.1 -U workshops_user -d workshopsdb >/dev/null 2>&1; then
+              # Mémorise que la base est prête.
               ready=true
+              # Arrête les tentatives dès que la base répond.
               break
+            # Termine la condition de disponibilité.
             fi
+            # Attend deux secondes avant une nouvelle tentative.
             sleep 2
+          # Termine la boucle d'attente.
           done
+          # Fait échouer le job si PostgreSQL n'est pas prêt.
           if [ "$ready" != true ]; then echo "PostgreSQL did not become ready" >&2; exit 1; fi
+          # Lance l'image backend sur le réseau et le port de test.
+          # La première ligne suivante définit l'URL JDBC de la base.
+          # La seconde transmet son utilisateur et son mot de passe.
           docker run -d --name ci-backend --network ci-backend-network -p 127.0.0.1:18080:8080 \
             -e SPRING_DATASOURCE_URL=jdbc:postgresql://ci-postgres:5432/workshopsdb \
             -e SPRING_DATASOURCE_USERNAME=workshops_user -e SPRING_DATASOURCE_PASSWORD "$IMAGE"
+          # Attend la réponse HTTP de l'API puis enregistre son JSON.
           curl --fail --silent --show-error --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:18080/ -o /tmp/backend-response.json
+          # Vérifie que l'API renvoie le statut attendu.
           python -c "import json; assert json.load(open('/tmp/backend-response.json'))['status'] == 'UP'"
 
+      # Authentifie Docker auprès de GHCR après validation de l'image.
       - name: Log in to GitHub Container Registry
+        # Utilise l'action officielle de connexion Docker.
         uses: docker/login-action@v4
+        # Paramètres d'authentification.
         with:
+          # Registre défini dans les variables du workflow.
           registry: ${{ env.REGISTRY }}
+          # Compte GitHub ayant déclenché le workflow.
           username: ${{ github.actor }}
+          # Jeton temporaire fourni par GitHub sans secret codé en dur.
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Publie uniquement l'image qui vient d'être vérifiée.
       - name: Push verified image
+        # Prépare la référence complète pour le shell.
         env:
+          # Image et tag à publier.
           IMAGE: ${{ steps.image.outputs.ref }}
+        # Envoie l'image vers GHCR.
         run: docker push "$IMAGE"
+
+  # Job de publication d'une version commune aux deux applications.
+  release:
+    # Affiche le nom du job dans GitHub Actions.
+    name: Release both applications
+    # Attend les tests et la publication des deux images vérifiées.
+    needs: [test, build]
+    # Ne crée une release que sur la branche principale, hors pull request.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # Utilise un runner Ubuntu pour semantic-release et Docker.
+    runs-on: ubuntu-latest
+    # Évite que deux releases concurrentes modifient les mêmes tags.
+    concurrency:
+      # Utilise un groupe commun à toutes les releases du dépôt.
+      group: semantic-release-main
+      # Ne coupe pas une release déjà en cours.
+      cancel-in-progress: false
+    # Donne uniquement les droits nécessaires à la release.
+    permissions:
+      # Autorise la création du commit, du tag et de la release GitHub.
+      contents: write
+      # Autorise la lecture et la publication des images sur GHCR.
+      packages: write
+    # Prépare et lance semantic-release.
+    steps:
+      # Récupère l'historique complet et les tags pour analyser les commits.
+      - name: Check out repository
+        # Utilise l'action officielle de clonage.
+        uses: actions/checkout@v7
+        # Paramètres de récupération du dépôt.
+        with:
+          # Récupère tout l'historique nécessaire au calcul de version.
+          fetch-depth: 0
+          # Laisse semantic-release gérer l'authentification Git.
+          persist-credentials: false
+
+      # Installe Node.js pour semantic-release et ses plugins.
+      - name: Set up Node.js
+        # Utilise l'action officielle d'installation de Node.js.
+        uses: actions/setup-node@v7
+        # Paramètres de la version Node.js et du cache npm.
+        with:
+          # Utilise la même version majeure que le job de test.
+          node-version: 24
+          # Active le cache npm pour les outils de release.
+          cache: npm
+          # Identifie le cache avec le fichier de verrouillage racine.
+          cache-dependency-path: package-lock.json
+
+      # Installe les versions verrouillées de semantic-release et des plugins.
+      - name: Install release dependencies
+        # Évite l'exécution de scripts d'installation non nécessaires.
+        run: npm ci --ignore-scripts
+
+      # Authentifie Docker pour retaguer les images déjà vérifiées.
+      - name: Log in to GitHub Container Registry
+        # Utilise l'action officielle de connexion Docker.
+        uses: docker/login-action@v4
+        # Paramètres de connexion au registre.
+        with:
+          # Sélectionne le registre configuré pour le workflow.
+          registry: ${{ env.REGISTRY }}
+          # Utilise le compte qui a déclenché le workflow.
+          username: ${{ github.actor }}
+          # Utilise le jeton temporaire fourni par GitHub.
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Calcule et publie la prochaine version si les commits le justifient.
+      - name: Run semantic-release
+        # Transmet le jeton à semantic-release sans l'afficher dans les logs.
+        env:
+          # Autorise les opérations Git et la création de la release GitHub.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Utilise la configuration et les dépendances verrouillées du dépôt.
+        run: npx --no-install semantic-release
