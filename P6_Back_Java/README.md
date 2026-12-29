@@ -42,13 +42,16 @@ To compile and run the application locally, follow these steps:
    ```
    For production, package the application as WAR and use a tomcat server
 
-To run correctly the application with docker after you building it with tag workshop-organizer, run the following
+### Run with Docker Compose
 
-```bash
+Set `POSTGRES_PASSWORD` in your environment without committing it, then run:
+
+```powershell
+$env:POSTGRES_PASSWORD = Read-Host "PostgreSQL password"
 docker compose up -d
 ```
 
-Set `SPRING_DATASOURCE_PASSWORD` in your environment before starting the services. Do not commit its value.
+The API is available at `http://localhost:8080`. PostgreSQL starts first and its data is persisted in the `postgres_data` volume. Use `docker compose down` to stop the services without deleting the database volume.
 
 ## Configuration
 
